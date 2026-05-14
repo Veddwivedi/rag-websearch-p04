@@ -1,0 +1,60 @@
+services:
+
+  # ── Ollama — embeddings only (generation goes to Groq) ─────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-p04
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    entrypoint: >
+      sh -c "ollama serve &
+             sleep 5 &&
+             ollama pull nomic-embed-text &&
+             wait"
+    # Healthy only after nomic-embed-text is fully downloaded.
+    # Retries for up to 5 min (30 × 10 s) to cover first-time model pull.
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list 2>/dev/null | grep -q nomic-embed-text"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── FastAPI agent backend ───────────────────────────────────────────────────
+  agent-api:
+    build: .
+    container_name: agent-api-p04
+    ports:
+      - "8003:8003"
+    volumes:
+      - chroma_data:/app/chroma_db
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - OLLAMA_BASE_URL=http://ollama-p04:11434
+      - CHROMA_PATH=chroma_db
+      - DATA_PATH=data
+    depends_on:
+      ollama:
+        condition: service_healthy   # waits until nomic-embed-text is pulled
+    restart: unless-stopped
+
+  # ── Streamlit UI ────────────────────────────────────────────────────────────
+  streamlit:
+    build: .
+    container_name: streamlit-p04
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://agent-api-p04:8003
+    command: streamlit run streamlit_app.py --server.port 8501 --server.address 0.0.0.0
+    depends_on:
+      agent-api:
+        condition: service_healthy   # waits until FastAPI /health returns 200
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
+  chroma_data:

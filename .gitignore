@@ -1,0 +1,26 @@
+# Environment variables (contains secrets)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# ChromaDB (vector store data)
+chroma_db/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# IDE
+.vscode/

@@ -1,0 +1,159 @@
+AI RESEARCH ASSISTANT — KNOWLEDGE BASE
+=======================================
+This knowledge base covers fundamental AI concepts. For current events,
+recent news, or anything time-sensitive, the assistant will search the web.
+
+SECTION 1: WHAT IS AN AI AGENT?
+---------------------------------
+An AI agent is an autonomous system that perceives its environment, makes
+decisions, and takes actions to achieve specific goals. Unlike a simple
+question-answering LLM, an agent can plan multi-step tasks, use tools, store
+memory, and adapt its behavior based on intermediate results.
+
+The ReAct framework (Reasoning + Acting) drives modern AI agents. The agent
+alternates between Thought (reasoning about what to do next) and Action
+(calling a tool or returning a final answer). This creates a loop:
+Thought → Action → Observation → Thought → Action...
+
+The loop continues until the agent has enough information to answer or until
+a maximum iteration limit is reached.
+
+SECTION 2: TOOL USE IN AI AGENTS
+----------------------------------
+Tools are functions that agents can call to interact with the external world.
+Common tools include: web search, code execution, database queries, file I/O,
+calendar access, email, and REST API calls.
+
+Tool selection is driven by the tool's name and docstring. The agent reads
+these descriptions and reasons about which tool is appropriate for the current
+sub-task. A clear, specific docstring is critical for reliable tool use.
+
+Tool design rules:
+1. Name and docstring must clearly state what the tool does.
+2. Input type hints define the argument schema the LLM must follow.
+3. Return values must be strings — agents read results as text.
+4. Never raise exceptions inside a tool — return error strings instead.
+
+SECTION 3: LANGRAPH create_react_agent
+----------------------------------------
+create_react_agent from langgraph.prebuilt builds a standard ReAct agent graph
+without requiring manual StateGraph construction. You provide an LLM and a list
+of tools, and it handles the agent-tools loop automatically.
+
+The internal graph structure is:
+START → agent_node → (tool_calls exist?) → tools_node → agent_node → ...
+                  → (no tool_calls) → END
+
+create_react_agent supports:
+- checkpointer: A MemorySaver or database-backed checkpointer for conversation memory.
+- state_modifier: A system message or function that modifies agent state.
+- messages_modifier: Pre-processes messages before they reach the LLM.
+
+SECTION 4: CONVERSATION MEMORY WITH MemorySaver
+-------------------------------------------------
+MemorySaver stores the full message history for each conversation thread in
+memory. Each thread is identified by a thread_id (session ID). When you call
+agent.invoke() with the same thread_id, the agent sees all previous messages
+in that conversation as context.
+
+This enables multi-turn conversations where the agent remembers:
+- What was discussed earlier in the conversation.
+- Which tools were already called and what they returned.
+- The user's preferences stated earlier.
+
+For production (multi-user, multi-server), replace MemorySaver with a
+database-backed checkpointer (PostgreSQL, Redis, or SQLite).
+
+SECTION 5: MODEL CONTEXT PROTOCOL (MCP)
+-----------------------------------------
+MCP (Model Context Protocol) is an open standard by Anthropic for connecting
+AI models to external tools and services. It defines a common interface so any
+MCP-compatible AI model can use any MCP-compatible tool server.
+
+MCP uses a client-server architecture:
+- MCP Server: exposes tools (e.g. Brave Search MCP server, GitHub MCP server).
+- MCP Client: connects to servers and converts their tools into a format the
+  AI model can call (e.g. langchain-mcp-adapters converts to LangChain tools).
+- Transport: stdio (subprocess), SSE (HTTP), or WebSocket.
+
+Existing MCP servers cover: web search, file systems, databases, GitHub,
+Google Drive, Slack, Notion, browser automation, and hundreds more.
+
+SECTION 6: BRAVE SEARCH
+-------------------------
+Brave Search provides a privacy-focused web search API. The free tier allows
+2000 queries per month. The Brave Search MCP server makes it available to AI
+agents via the MCP protocol.
+
+To use Brave Search without MCP: call the REST API directly at
+https://api.search.brave.com/res/v1/web/search with an X-Subscription-Token
+header. The response contains web, news, and image results.
+
+SECTION 7: DUCKDUCKGO SEARCH
+------------------------------
+DuckDuckGo offers a free, privacy-focused search API with no API key or signup
+required. The duckduckgo-search Python library wraps this API and returns
+results including title, URL, and body text for each result.
+
+DuckDuckGo is ideal for learning projects because:
+- No API key required — zero friction to get started.
+- Generous rate limits for typical development usage.
+- Returns high-quality results for most queries.
+- The duckduckgo-search library handles HTTP session management automatically.
+
+SECTION 8: STREAMLIT FOR AI UIS
+----------------------------------
+Streamlit is a Python library for building web UIs with pure Python code.
+No HTML, CSS, or JavaScript required. Key functions for AI chat UIs:
+
+st.chat_message(role): Context manager that displays a message bubble.
+  Role is "user" or "assistant". Creates a visual chat bubble with an icon.
+
+st.chat_input(placeholder): Renders a text input field at the bottom of the
+  page. Returns the submitted text or None. Blocks until the user submits.
+
+st.session_state: Dictionary that persists across page rerenders. Use it
+  to store chat history, session IDs, and user preferences.
+
+st.rerun(): Triggers a full page rerender from the top. Call this after
+  updating session_state so new messages appear immediately.
+
+st.spinner(text): Shows a loading indicator while the AI is processing.
+
+SECTION 9: FASTAPI + STREAMLIT ARCHITECTURE
+---------------------------------------------
+In this project FastAPI and Streamlit run as separate processes:
+- FastAPI on port 8003: handles AI agent logic, tool calls, LLM interactions.
+- Streamlit on port 8501: handles the UI, calls FastAPI via HTTP requests.
+
+This separation has benefits:
+- FastAPI can be scaled independently from the UI.
+- Multiple UIs (Streamlit, React, mobile) can share the same FastAPI backend.
+- The API can be tested with curl or Postman independently of the UI.
+- In production, FastAPI runs behind a reverse proxy (nginx) while Streamlit
+  is replaced by a proper frontend framework.
+
+SECTION 10: GLOSSARY
+----------------------
+ReAct: Reasoning + Acting — the agent framework where LLMs interleave
+  reasoning (Thought) and tool use (Action) in a loop.
+
+thread_id: A unique identifier for a conversation. Used by MemorySaver to
+  store and retrieve the correct message history for each user session.
+
+MCP: Model Context Protocol — open standard for AI-tool connectivity.
+
+create_react_agent: LangGraph prebuilt that implements the ReAct loop.
+  Takes an LLM and list of tools, returns a compiled CompiledGraph.
+
+MemorySaver: In-memory checkpointer that stores conversation history by
+  thread_id. Simple but not persistent across server restarts.
+
+tool_calls: Structured output from the LLM specifying which tool to call
+  and with what arguments. The tools node executes these and returns results.
+
+StreamingResponse: FastAPI response type that sends data incrementally.
+  Used for streaming LLM tokens to the client.
+
+session_state: Streamlit's persistent dict. Survives page rerenders but
+  resets on browser refresh or tab close.
